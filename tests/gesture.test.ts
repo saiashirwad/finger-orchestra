@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { conductor, extension, neutral } from "../src/gesture.ts";
-import { presets } from "../src/mappings.ts";
+import { conductor, extension } from "../src/gesture.ts";
+import { neutral, presets } from "../src/mappings.ts";
 
 function hand(y: number, open = true) {
   const points = [{ x: 0.5, y: y + 0.25 }];
@@ -34,19 +34,18 @@ void test("an upbeat arms a short accent, with no repeat on a stationary palm", 
   const low = g.frame(hand(0.78), 0);
   const high = g.frame(hand(0.24), 100);
   assert.ok(high.controls.gain > low.controls.gain);
-  assert.equal(high.beat, false);
+  assert.equal(high.controls.accent, 0);
   const beat = g.frame(hand(0.72), 200);
-  assert.ok(beat.beat);
   assert.equal(beat.controls.accent, 1);
   const held = g.frame(hand(0.72), 350);
-  assert.ok(!held.beat && held.controls.accent < 0.4);
+  assert.ok(held.controls.accent < 0.4);
 });
 void test("brief occlusion holds expression and losing the hand restores neutral", () => {
   const g = conductor();
   const loud = g.frame(hand(0.2), 0);
   assert.deepEqual(g.frame([], 100).controls, loud.controls);
   assert.deepEqual(g.frame([], 240).controls, neutral);
-  assert.equal(g.frame(hand(0.9), 500).beat, false);
+  assert.equal(g.frame(hand(0.9), 500).controls.accent, 0);
   g.reset();
   assert.deepEqual(g.frame([], 501).controls, neutral);
 });

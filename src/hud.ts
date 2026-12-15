@@ -19,7 +19,7 @@ export function project(p: Point, w: number, h: number, vw: number, vh: number) 
   return { x: w / 2 + (0.5 - p.x) * vw * scale, y: h / 2 + (p.y - 0.5) * vh * scale };
 }
 
-function glyph(c: CanvasRenderingContext2D, target: Target | undefined, v: number, t: number) {
+function glyph(c: CanvasRenderingContext2D, target: Target, v: number, t: number) {
   const arc = (r: number, start: number, end: number) => {
     c.beginPath();
     c.arc(0, 0, r, start, end);

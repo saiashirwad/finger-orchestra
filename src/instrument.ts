@@ -1,35 +1,37 @@
 import tgpu from "typegpu";
 
-import { neutral } from "./gesture.ts";
+import { neutral } from "./mappings.ts";
 import { createOrchestra } from "./orchestra.ts";
 import { createStrings, felt } from "./silkwood.ts";
 import { newMix } from "./stage.ts";
 import { frames, rate } from "./stereo.ts";
 import { bank } from "./voices.ts";
 
-export const defaults = {
-  ...felt,
-  bowed: true,
-  orchestra: true,
-  x: 0,
-  y: 0,
-  pressure: 0.55,
-  position: 0.34,
-  hardness: 0.46,
-  volume: 0.62,
-  hall: 0.38,
-  mix: newMix(),
-  expression: { ...neutral },
-};
-export type Parameters = typeof defaults;
+function initialSettings() {
+  return {
+    ...felt,
+    bowed: true,
+    orchestra: true,
+    x: 0,
+    y: 0,
+    pressure: 0.55,
+    position: 0.34,
+    hardness: 0.46,
+    volume: 0.62,
+    hall: 0.38,
+    mix: newMix(),
+    expression: { ...neutral },
+  };
+}
+export type Parameters = ReturnType<typeof initialSettings>;
 
 export async function createInstrument() {
   const root = await tgpu.init();
-  const levels = new Float32Array(defaults.mix.parts.length);
+  const settings = initialSettings();
+  const levels = new Float32Array(settings.mix.parts.length);
   const orchestra = createOrchestra(root, levels);
-  const block = createStrings(root);
+  let strings: ReturnType<typeof createStrings> | undefined;
   const voices = bank();
-  const settings = { ...defaults, mix: newMix() };
   let tail = 0;
   function render() {
     const keys = voices.advance(settings.damping);
@@ -41,7 +43,8 @@ export async function createInstrument() {
       return orchestra(keys, settings);
     }
     tail = 0;
-    return block(
+    strings ??= createStrings(root);
+    return strings(
       keys,
       settings,
       settings.position,

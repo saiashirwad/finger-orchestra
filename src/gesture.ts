@@ -7,9 +7,7 @@ import {
   type Route,
   type Signals,
 } from "./mappings.ts";
-export { neutral } from "./mappings.ts";
 export type Point = { x: number; y: number; z?: number };
-export const fingers = ["Thumb", "Index", "Middle", "Ring", "Pinky"];
 
 function distance(a: Point, b: Point) {
   return Math.hypot(a.x - b.x, a.y - b.y);
@@ -18,7 +16,7 @@ function distance(a: Point, b: Point) {
 export function extension(hand: Point[]) {
   const wrist = hand[0];
   const span = Math.max(0.001, distance(hand[5], hand[17]));
-  return fingers.map((_, i) => {
+  return fingerSources.map((_, i) => {
     const tip = hand[4 + i * 4],
       joint = hand[2 + i * 4],
       base = hand[1 + i * 4];
@@ -41,7 +39,6 @@ export function conductor(routes: Route[] = presets[0].routes) {
     y = 0.5,
     lastBeat = -Infinity,
     armed = false;
-  const flex = fingers.map(() => 0);
   let controls = { ...neutral };
   function reset() {
     mapping.reset();
@@ -49,11 +46,9 @@ export function conductor(routes: Route[] = presets[0].routes) {
     closedSince = Infinity;
     armed = false;
     lastSeen = lastBeat = -Infinity;
-    flex.fill(0);
     controls = { ...neutral };
   }
   function frame(hand: Point[], now: number) {
-    let beat = false;
     const dt = now - lastSeen;
     if (dt > 200) reset();
     if (hand.length === 21) {
@@ -66,12 +61,10 @@ export function conductor(routes: Route[] = presets[0].routes) {
       lastSeen = now;
       if (speed < -0.43) armed = true;
       if (armed && speed > 0.95 && now - lastBeat > 360) {
-        beat = true;
         armed = false;
         lastBeat = now;
       }
       const values = extension(hand);
-      for (const [i, v] of values.entries()) flex[i] += smooth * (v - flex[i]);
       const openness = values.reduce((a, b) => a + b, 0) / values.length;
       const width = distance(hand[5], hand[17]);
       const length = distance(hand[0], palm);
@@ -102,7 +95,7 @@ export function conductor(routes: Route[] = presets[0].routes) {
         .filter((r) => r.source === source)
         .map(({ target }) => ({ target, value: mapping.levels.get(target) ?? 0 })),
     );
-    return { tips, signals, controls, beat, flex: [...flex], tracking: Number.isFinite(lastSeen) };
+    return { tips, signals, controls, tracking: Number.isFinite(lastSeen) };
   }
   return { frame, reset };
 }

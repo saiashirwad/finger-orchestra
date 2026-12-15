@@ -47,9 +47,10 @@ async function init() {
   }
   const model = await createInstrument();
   mountMixer(el("mixer"), model.settings);
-  const view = mountCanvas(document.querySelector("canvas")!, model.settings);
+  const canvas = document.querySelector("canvas")!;
+  let view: ReturnType<typeof mountCanvas> | undefined;
   const mode = document.querySelector<HTMLSelectElement>("#model")!;
-  const player = playback(model, view.audio, fail);
+  const player = playback(model, (pcm) => view?.audio(pcm), fail);
   const showConductor = mountConductor(model, player.unlock);
   let conducting = true;
   function switchView() {
@@ -87,23 +88,22 @@ async function init() {
   function changeMode() {
     const orchestra = mode.value === "Orchestra";
 
-    document.querySelector("canvas")!.hidden = orchestra;
+    canvas.hidden = orchestra;
     model.settings.orchestra = orchestra;
     model.settings.bowed = mode.value !== "Felt";
     model.settings.x = model.settings.y = 0;
     for (const key of ["stiffness", "coupling", "body", "sustain"]) el(key).hidden = orchestra;
     el("pressure").firstChild!.textContent = orchestra ? "Expression" : "Bow pressure";
     el("pressure").hidden = !model.settings.bowed;
-    document
-      .querySelector("canvas")!
-      .setAttribute(
-        "aria-label",
-        model.settings.bowed
-          ? "Drag to blend the quartet"
-          : "Drag horizontally for strike position and vertically for felt hardness",
-      );
+    if (!orchestra) view ??= mountCanvas(canvas, model.settings);
+    canvas.setAttribute(
+      "aria-label",
+      model.settings.bowed
+        ? "Drag to blend the quartet"
+        : "Drag horizontally for strike position and vertically for felt hardness",
+    );
     switchView();
-    view.request();
+    view?.request();
     mode.blur();
   }
   mode.addEventListener("change", changeMode);
@@ -146,7 +146,7 @@ async function init() {
         message("Tap to enable audio");
         audio.addEventListener("statechange", () => hint.classList.add("quiet"), { once: true });
       } else hint.classList.add("quiet");
-      view.strike(note, velocity);
+      view?.strike(note, velocity);
       return player.start(note, velocity);
     },
     (amount) => {
@@ -155,7 +155,7 @@ async function init() {
         el("pressure").querySelector("input")!.value = String(Math.round(amount * 100));
         el("pressure").querySelector("output")!.textContent = Math.round(amount * 100) + "%";
       } else model.settings.hardness = 0.12 + 0.83 * amount;
-      view.request();
+      view?.request();
     },
   );
 }

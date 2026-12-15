@@ -617,7 +617,7 @@ aside {
 }
 #camera {
   position: absolute;
-  z-index: 1;
+  z-index: 3;
   top: var(--edge);
   right: var(--edge);
   display: grid;
@@ -665,7 +665,6 @@ aside {
 #skeleton {
   z-index: 2;
 }
-#conduct #camera,
 #mapping-toggle,
 #tracking {
   z-index: 3;
@@ -675,7 +674,7 @@ aside {
 }
 #tracking {
   position: absolute;
-  right: calc(var(--edge) + 48px);
+  right: calc(var(--edge) + 96px);
   top: calc(var(--edge) + 14px);
   color: #fff;
   font-size: 13px;
@@ -695,9 +694,6 @@ aside {
 #mapping-toggle:hover,
 #mapping-toggle[aria-expanded="true"] {
   color: #a8efda;
-}
-#tracking {
-  right: calc(var(--edge) + 96px);
 }
 #mappings {
   --accent: #a8efda;

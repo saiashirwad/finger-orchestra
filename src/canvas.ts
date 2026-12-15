@@ -248,6 +248,7 @@ export function mountCanvas(canvas: HTMLCanvasElement, settings: Parameters) {
     if (canvas.hasPointerCapture(e.pointerId)) drag(e);
   });
   function audio(pcm: Float32Array) {
+    if (reduced || settings.orchestra) return;
     let sum = 0,
       diff = 0,
       prior = pcm[0];
@@ -259,7 +260,7 @@ export function mountCanvas(canvas: HTMLCanvasElement, settings: Parameters) {
     }
     peak = Math.max(peak, Math.min(0.55, Math.sqrt(sum / frames) * 1.8));
     high = Math.max(high, Math.min(0.64, Math.sqrt(diff / frames) * 15));
-    if (!reduced && !settings.orchestra) request();
+    request();
   }
   function strike(note: number, force: number) {
     if (reduced || settings.orchestra) return;

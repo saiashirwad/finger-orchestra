@@ -12,7 +12,7 @@ export function computerKey(event: Pick<KeyboardEvent, "code" | "key">) {
 }
 
 type End = (fast?: boolean) => void;
-type Start = (note: number, velocity: number) => End | undefined;
+type Start = (note: number, velocity: number) => End;
 
 // Each input owns its note-off, even when two controllers play the same pitch.
 export function performanceKeys(start: Start, changed: () => void) {
@@ -30,10 +30,8 @@ export function performanceKeys(start: Start, changed: () => void) {
   function press(id: string, note: number, velocity = 1, channel?: number) {
     stop(id, true);
     const end = start(note, velocity);
-    if (!end) return undefined;
     voices.set(id, { note, end, down: true, channel });
     changed();
-    return end;
   }
   function lift(id: string) {
     const voice = voices.get(id);
@@ -72,7 +70,6 @@ export function performanceKeys(start: Start, changed: () => void) {
   return {
     press,
     lift,
-    stop,
     midi,
     clear,
     get hold() {
@@ -82,8 +79,6 @@ export function performanceKeys(start: Start, changed: () => void) {
       hold = !hold;
       flush();
     },
-    has: (id: string) => voices.has(id),
-    endOf: (id: string) => voices.get(id)?.end,
     sounding: () => new Set(Array.from(voices.values(), (voice) => voice.note)),
   };
 }

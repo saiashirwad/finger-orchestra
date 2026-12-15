@@ -58,7 +58,6 @@ export function mountKeyboard(
     if (e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
     if (e.key === "Escape") {
       keys.clear();
-
       return;
     }
     if (e.target instanceof Element && e.target.matches("select")) return;
@@ -82,5 +81,4 @@ export function mountKeyboard(
     () => keys.clear("midi:"),
   );
   transpose(0);
-  return keys;
 }
