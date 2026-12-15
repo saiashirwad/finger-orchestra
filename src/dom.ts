@@ -10,12 +10,6 @@ export function buttonById(id: string): HTMLButtonElement {
   return el;
 }
 
-export function selectById(id: string): HTMLSelectElement {
-  const el = byId(id);
-  if (!(el instanceof HTMLSelectElement)) throw new Error(`#${id} is not a select`);
-  return el;
-}
-
 export function canvasById(id: string): HTMLCanvasElement {
   const el = byId(id);
   if (!(el instanceof HTMLCanvasElement)) throw new Error(`#${id} is not a canvas`);

@@ -4,14 +4,9 @@ import { frames, rate } from "./stereo.ts";
 export type Playback = {
   start(note: number, velocity: number): (fast?: boolean) => void;
   unlock(): AudioContext;
-  volume(value: number): void;
 };
 
-export function playback(
-  instrument: Instrument,
-  onAudio: (pcm: Float32Array) => void,
-  fail: (e: unknown) => void,
-): Playback {
+export function playback(instrument: Instrument, fail: (e: unknown) => void): Playback {
   let context: AudioContext | undefined;
   let gain: GainNode | undefined;
   let running = false;
@@ -24,10 +19,6 @@ export function playback(
     }
     if (context.state === "suspended") void context.resume().catch(fail);
     return context;
-  }
-  function volume(value: number) {
-    instrument.settings.volume = value;
-    if (context && gain) gain.gain.setTargetAtTime(value, context.currentTime, 0.015);
   }
   async function play(audio: AudioContext) {
     running = true;
@@ -48,7 +39,6 @@ export function playback(
         if (next <= audio.currentTime) next = audio.currentTime + 0.012;
         source.start(next);
         next += frames / rate;
-        onAudio(pcm);
       } while (instrument.active());
     } finally {
       running = false;
@@ -60,5 +50,5 @@ export function playback(
     if (!running) void play(audio).catch(fail);
     return end;
   }
-  return { start, unlock, volume };
+  return { start, unlock };
 }

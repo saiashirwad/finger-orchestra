@@ -8,7 +8,6 @@ import { mappingPanel } from "./mapping-panel.ts";
 type WorkerMessage = { type: "ready" } | { type: "error" } | { type: "hand"; hand: Point[] };
 
 export function mountConductor(model: Instrument, unlock: () => void) {
-  const area = byId("conduct");
   const camera = buttonById("camera");
   const status = byId("tracking");
   const video = videoById("camera-feed");
@@ -17,6 +16,7 @@ export function mountConductor(model: Instrument, unlock: () => void) {
   const paint = hud(overlay, video);
   const mappings = mappingPanel();
   const gesture = conductor(mappings.routes);
+  const draw = light(model.root, field);
   function action(label: string, active = false) {
     camera.title = label;
     camera.setAttribute("aria-label", label);
@@ -31,20 +31,16 @@ export function mountConductor(model: Instrument, unlock: () => void) {
     enabled = false;
   let lastFrame = -1,
     lastResult = 0,
-    request = 0,
     generation = 0;
 
-  let draw: ReturnType<typeof light> | undefined;
   function update(points: Point[], now: number) {
     hand = points;
     state = gesture.frame(hand, now);
     mappings.update(state.signals);
-
     model.settings.expression = state.controls;
   }
   function stop(message = "") {
     generation++;
-
     enabled = ready = busy = false;
     lastFrame = -1;
     gesture.reset();
@@ -69,7 +65,6 @@ export function mountConductor(model: Instrument, unlock: () => void) {
     }
     const session = ++generation;
     enabled = true;
-
     unlock();
     status.textContent = "";
     action("Cancel camera request");
@@ -90,7 +85,6 @@ export function mountConductor(model: Instrument, unlock: () => void) {
       video.srcObject = input;
       await video.play();
       if (session !== generation) return;
-
       byId("monitor").hidden = false;
       action("Stop camera", true);
       worker = new Worker(new URL("./hand.worker.ts", import.meta.url), { type: "module" });
@@ -122,7 +116,6 @@ export function mountConductor(model: Instrument, unlock: () => void) {
     }
   }
   function animate(now: number) {
-    if (area.hidden) return;
     if (ready && !busy && video.readyState >= 2 && video.currentTime !== lastFrame) {
       lastFrame = video.currentTime;
       busy = true;
@@ -143,22 +136,9 @@ export function mountConductor(model: Instrument, unlock: () => void) {
         });
     }
     if (ready && now - lastResult > 350 && state.tracking) update([], now);
-    const desks = draw?.(now, model.levels, model.active() && !state.controls.mute);
+    const desks = draw(now, model.levels, model.active() && !state.controls.mute);
     if (desks) paint(now, hand, state, desks);
-
-    request = requestAnimationFrame(animate);
-  }
-  function show(visible: boolean) {
-    cancelAnimationFrame(request);
-    area.hidden = !visible;
-    if (!visible) {
-      mappings.close();
-      stop();
-      return;
-    }
-    draw ??= light(model.root, field);
-    update([], performance.now());
-    request = requestAnimationFrame(animate);
+    requestAnimationFrame(animate);
   }
   camera.addEventListener("click", () => void start());
   document.addEventListener("visibilitychange", () => {
@@ -168,5 +148,5 @@ export function mountConductor(model: Instrument, unlock: () => void) {
   window.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && enabled) stop();
   });
-  return show;
+  requestAnimationFrame(animate);
 }

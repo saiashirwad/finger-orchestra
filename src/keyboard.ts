@@ -1,76 +1,27 @@
-import { buttonById, byId } from "./dom.ts";
-import { computerKey, performanceKeys, shortcuts, type StartNote } from "./input.ts";
+import { computerKey, performanceKeys, type StartNote } from "./input.ts";
 import { connectMidi } from "./midi.ts";
-const pressed = (id: string, value: boolean) =>
-  byId(id).setAttribute("aria-pressed", String(value));
+
 export function mountKeyboard(
   unlock: () => void,
   start: StartNote,
   modulation: (amount: number) => void,
 ) {
-  let octave = 0;
-  const keys = performanceKeys(start, refresh);
-  function pitch(i: number) {
-    return 48 + octave * 12 + i;
-  }
-  let white = 0;
-  const keyboard = Array.from(shortcuts, (c, i) => {
-    const k = document.createElement("button");
-    const black = [1, 3, 6, 8, 10].includes(i % 12);
-    k.className = black ? "black" : "white";
-    k.textContent = c.toUpperCase();
-    if (black) k.style.left = (white / 15) * 100 + "%";
-    else white++;
-    k.addEventListener("pointerdown", (e) => {
-      k.setPointerCapture(e.pointerId);
-      keys.press("finger" + e.pointerId, pitch(i), 0.8);
-    });
-    k.addEventListener("lostpointercapture", (e) => keys.lift("finger" + e.pointerId));
-    k.addEventListener("click", (e) => {
-      if (e.detail === 0) {
-        keys.press("tap" + i, pitch(i));
-        setTimeout(() => keys.lift("tap" + i), 300);
-      }
-    });
-    byId("keys").append(k);
-    return k;
-  });
-  function refresh() {
-    const active = keys.sounding();
-    keyboard.forEach((k, i) => k.setAttribute("aria-pressed", String(active.has(pitch(i)))));
-  }
-  function transpose(step: number) {
-    octave += step;
-    byId("octave").textContent = (octave > 0 ? "+" : "") + octave;
-    buttonById("down").disabled = octave <= -2;
-    buttonById("up").disabled = octave >= 2;
-    keyboard.forEach((k, i) => (k.title = "MIDI " + pitch(i) + " · " + shortcuts[i].toUpperCase()));
-    refresh();
-  }
-  buttonById("down").addEventListener("click", () => transpose(-1));
-  buttonById("up").addEventListener("click", () => transpose(1));
-  byId("hold").addEventListener("click", () => {
-    keys.toggleHold();
-    pressed("hold", keys.hold);
-  });
+  const keys = performanceKeys(start, () => {});
   window.addEventListener("keydown", (e) => {
     if (e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
     if (e.key === "Escape") {
       keys.clear();
       return;
     }
-    if (e.target instanceof Element && e.target.matches("select")) return;
+    if (e.target instanceof Element && e.target.matches("select, input, textarea")) return;
     const i = computerKey(e);
     if (i >= 0) {
       e.preventDefault();
-      keys.press("key" + i, pitch(i), 0.82);
+      keys.press("key" + i, 48 + i, 0.82);
     }
   });
   window.addEventListener("keyup", (e) => keys.lift("key" + computerKey(e)));
-  window.addEventListener("blur", () => {
-    keys.clear("key");
-    keys.clear("finger");
-  });
+  window.addEventListener("blur", () => keys.clear("key"));
   connectMidi(
     unlock,
     (data) => {
@@ -79,5 +30,4 @@ export function mountKeyboard(
     },
     () => keys.clear("midi:"),
   );
-  transpose(0);
 }

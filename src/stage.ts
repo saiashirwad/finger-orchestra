@@ -13,11 +13,9 @@ export const sections = [
   { name: "Trombone", low: 35, high: 65, pan: 0.29, level: 0.39 },
   { name: "Tuba", low: 29, high: 58, pan: 0.08, level: 0.43 },
 ];
-export const families = ["Strings", "Woodwinds", "Brass"];
 export const sectionsPerFamily = 4;
 export const familyOf = (i: number) => Math.floor(i / sectionsPerFamily);
-export const roles = ["Chord", "Top", "Bass", "Inner"] as const;
-export type Role = (typeof roles)[number];
+export type Role = "Chord" | "Top" | "Bass" | "Inner";
 
 export function newMix() {
   return {
