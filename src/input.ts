@@ -11,12 +11,12 @@ export function computerKey(event: Pick<KeyboardEvent, "code" | "key">) {
       : -1;
 }
 
-type End = (fast?: boolean) => void;
-type Start = (note: number, velocity: number) => End;
+export type NoteEnd = (fast?: boolean) => void;
+export type StartNote = (note: number, velocity: number) => NoteEnd;
 
 // Each input owns its note-off, even when two controllers play the same pitch.
-export function performanceKeys(start: Start, changed: () => void) {
-  const voices = new Map<string, { note: number; end: End; down: boolean; channel?: number }>();
+export function performanceKeys(start: StartNote, changed: () => void) {
+  const voices = new Map<string, { note: number; end: NoteEnd; down: boolean; channel?: number }>();
   const pedals = new Set<number>();
   let hold = false;
 

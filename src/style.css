@@ -41,9 +41,10 @@ header {
   display: flex;
   position: absolute;
   inset: 0 0 auto;
+  z-index: 2;
   align-items: center;
   gap: 7px;
-  padding: clamp(16px, 3vw, 40px);
+  padding: 20px clamp(20px, 4vw, 84px);
   pointer-events: none;
 }
 h1 {
@@ -106,9 +107,9 @@ svg {
 }
 aside {
   position: absolute;
-  z-index: 2;
-  top: calc(clamp(16px, 3vw, 40px) + 50px);
-  right: clamp(16px, 3vw, 40px);
+  z-index: 3;
+  top: 70px;
+  right: clamp(20px, 4vw, 84px);
   width: min(295px, 90vw);
   background: #1a1b1cf5;
   padding: 21px;
@@ -252,7 +253,9 @@ select {
 
 .chair {
   position: absolute;
+  z-index: 1;
   transform: translate(-50%, -50%);
+  touch-action: none;
   color: rgb(var(--hue));
   letter-spacing: 0.025em;
   font-size: 13px;
@@ -294,24 +297,11 @@ select {
     background: #090a13ba;
   }
 }
-.chair {
-  z-index: 1;
-  touch-action: none;
-}
 main:has(#mixer:not([hidden])) {
   background: radial-gradient(ellipse at top, #20242b 0%, #111419 60%, #0f1115);
   display: grid;
   align-items: center;
   padding: 86px clamp(20px, 4vw, 84px) 62px;
-}
-header {
-  z-index: 2;
-  padding: 20px clamp(20px, 4vw, 84px);
-}
-aside {
-  z-index: 3;
-  top: 70px;
-  right: clamp(20px, 4vw, 84px);
 }
 #mixer {
   width: 100%;

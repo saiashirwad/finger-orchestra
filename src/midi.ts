@@ -1,17 +1,21 @@
-const deviceKey = "silkwood.midi.input";
+import { buttonById, byId, selectById } from "./dom.ts";
+
+const deviceKey = "fingorchestra.midi.input";
+const legacyDeviceKey = "silkwood.midi.input";
 export function connectMidi(
   unlock: () => void,
   receive: (data: Uint8Array) => void,
   release: () => void,
 ) {
-  const button = document.querySelector<HTMLButtonElement>("#midi")!;
-  const menu = document.querySelector<HTMLSelectElement>("#ports")!;
-  const info = document.querySelector<HTMLElement>("#midiInfo")!;
+  const button = buttonById("midi");
+  const menu = selectById("ports");
+  const info = byId("midiInfo");
   let access: MIDIAccess | undefined;
   let input: MIDIInput | undefined;
   let preferred: string | null = null;
   try {
-    preferred = window.localStorage.getItem(deviceKey);
+    preferred =
+      window.localStorage.getItem(deviceKey) ?? window.localStorage.getItem(legacyDeviceKey);
   } catch {
     // Storage may be blocked even when MIDI access is allowed.
   }

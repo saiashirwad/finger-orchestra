@@ -1,18 +1,17 @@
 import tgpu, { d, std } from "typegpu";
 
+import { releaseRate } from "./dsp.ts";
+import type { Root } from "./gpu.ts";
 import { balance, bow, chairs } from "./quartet.ts";
 import { frames, rate, stereo } from "./stereo.ts";
+import { voiceCount } from "./voices.ts";
 
 const pi = Math.PI;
 const harmonics = 64;
 const branches = 8;
-export const stringModes = 8 * harmonics * branches;
+export const stringModes = voiceCount * harmonics * branches;
 export const felt = { stiffness: 0.24, coupling: 0.36, body: 0.52, sustain: 0.68, damping: 0.54 };
 export type Strings = typeof felt;
-export function releaseRate(damping: number) {
-  "use gpu";
-  return 3.5 + 33 * damping * damping;
-}
 
 // Four normal modes of a unison string group, each with two polarizations.
 // Frequencies are fixed for the life of a note unless a player changes a control.
@@ -58,23 +57,23 @@ export function harmonicNumber(index: number) {
   "use gpu";
   return d.f32((d.u32(index / branches) % harmonics) + 1);
 }
-export function createStrings(root: Awaited<ReturnType<typeof tgpu.init>>) {
-  const { render, samples, pickup } = stereo(root, stringModes);
-  const notes = root.createReadonly(d.arrayOf(d.vec4f, 8));
+export function createStrings(root: Root) {
+  const { render, samples, pickup } = stereo(root, stringModes, { reverb: false });
+  const notes = root.createReadonly(d.arrayOf(d.vec4f, voiceCount));
   const material = root.createUniform(d.vec4f);
   const contact = root.createUniform(d.vec4f);
   const profiles = root.createReadonly(
-    d.arrayOf(d.vec4f, 4),
+    d.arrayOf(d.vec4f, chairs.length),
     chairs.map((c) => d.vec4f(c.register, c.air, c.wood, c.bridge)),
   );
-  const section = root.createReadonly(d.arrayOf(d.vec4f, 4));
+  const section = root.createReadonly(d.arrayOf(d.vec4f, chairs.length));
   const state = root.createMutable(d.arrayOf(d.vec4f, stringModes));
   const advance = root.createComputePipeline({
     compute: tgpu.computeFn({ in: { id: d.builtin.globalInvocationId }, workgroupSize: [64] })(
       ({ id }) => {
         "use gpu";
         const i = id.x;
-        const note = notes.$[i / (harmonics * branches)];
+        const note = notes.$[d.u32(i / (harmonics * branches))];
         const last = state.$[i];
         if ((note.y === 0 || note.y === 3) && last.z === 0) {
           pickup.$[i] = d.vec2f(0, 0);

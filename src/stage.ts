@@ -14,6 +14,8 @@ export const sections = [
   { name: "Tuba", low: 29, high: 58, pan: 0.08, level: 0.43 },
 ];
 export const families = ["Strings", "Woodwinds", "Brass"];
+export const sectionsPerFamily = 4;
+export const familyOf = (i: number) => Math.floor(i / sectionsPerFamily);
 export const roles = ["Chord", "Top", "Bass", "Inner"] as const;
 export type Role = (typeof roles)[number];
 
@@ -39,7 +41,7 @@ export type Mix = ReturnType<typeof newMix>;
 export function gains(mix: Mix) {
   const solo = mix.parts.some((p) => p.solo);
   return mix.parts.map((p, i) =>
-    p.mute || (solo && !p.solo) ? 0 : mix.groups[Math.floor(i / 4)] * p.level,
+    p.mute || (solo && !p.solo) ? 0 : mix.groups[familyOf(i)] * p.level,
   );
 }
 

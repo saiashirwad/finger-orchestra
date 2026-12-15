@@ -1,6 +1,6 @@
 import { d } from "typegpu";
 
-import { releaseRate } from "./silkwood.ts";
+import { releaseRate } from "./dsp.ts";
 import { frames, rate } from "./stereo.ts";
 export const voiceCount = 8;
 const dt = frames / rate;

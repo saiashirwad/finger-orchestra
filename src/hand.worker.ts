@@ -21,17 +21,17 @@ async function setup() {
     try {
       const now = performance.now();
       const result = tracker.detectForVideo(data, now);
-      reply({ hand: selectLeft(result, now) });
+      reply({ type: "hand", hand: selectLeft(result, now) });
     } catch (error) {
       console.error(error);
-      reply({ error: true });
+      reply({ type: "error" });
     } finally {
       data.close();
     }
   });
-  reply({ ready: true });
+  reply({ type: "ready" });
 }
 void setup().catch((error) => {
   console.error(error);
-  reply({ error: true });
+  reply({ type: "error" });
 });

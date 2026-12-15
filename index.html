@@ -9,8 +9,8 @@
   </head>
   <body>
     <main>
-      <canvas hidden aria-label="Instrument controls"></canvas>
-      <header hidden>
+      <canvas id="instrument" hidden aria-label="Instrument controls"></canvas>
+      <header id="header" hidden>
         <h1>Finger Orchestra</h1>
         <nav id="views" hidden>
           <button id="conductTab" aria-pressed="true">Conduct</button
@@ -74,7 +74,7 @@
         </aside>
         <span id="tracking" role="status"></span>
         <div id="monitor" hidden>
-          <video playsinline muted></video>
+          <video id="camera-feed" playsinline muted></video>
         </div>
       </section>
       <div id="mixer" hidden></div>

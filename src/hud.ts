@@ -1,17 +1,18 @@
-import type { conductor, Point } from "./gesture.ts";
+import { fitCanvas } from "./dom.ts";
+import type { ConductState, Point } from "./gesture.ts";
+import type { DeskReading } from "./light.ts";
 import { destinations, type Target } from "./mappings.ts";
-import { sections } from "./stage.ts";
+import { familyOf, sections } from "./stage.ts";
 
-type Frame = ReturnType<ReturnType<typeof conductor>["frame"]>;
 const tau = Math.PI * 2;
-const colors = {
-  strings: "#ffe4b6",
-  winds: "#68f4df",
-  brass: "#ffa45f",
-  tone: "#9fdcff",
-  vibrato: "#d1afff",
-};
-const tint: Partial<Record<Target, string>> = colors;
+const colors: Partial<Record<Target, string>> & { strings: string; winds: string; brass: string } =
+  {
+    strings: "#ffe4b6",
+    winds: "#68f4df",
+    brass: "#ffa45f",
+    tone: "#9fdcff",
+    vibrato: "#d1afff",
+  };
 const families = [colors.strings, colors.winds, colors.brass];
 
 export function project(p: Point, w: number, h: number, vw: number, vh: number) {
@@ -63,24 +64,18 @@ function glyph(c: CanvasRenderingContext2D, target: Target, v: number, t: number
 export function hud(canvas: HTMLCanvasElement, video: HTMLVideoElement) {
   const c = canvas.getContext("2d")!;
   let prior: Point[] = [];
-  return (now: number, hand: Point[], state: Frame, desks: Point[]) => {
-    const w = canvas.clientWidth,
-      h = canvas.clientHeight,
-      dpr = Math.min(2, devicePixelRatio);
-    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
-      canvas.width = Math.round(w * dpr);
-      canvas.height = Math.round(h * dpr);
-    }
+  return (now: number, hand: Point[], state: ConductState, desks: DeskReading[]) => {
+    const { w, h, dpr } = fitCanvas(canvas);
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
     c.clearRect(0, 0, w, h);
     c.textAlign = "center";
     c.textBaseline = "middle";
     c.font = "500 12px system-ui";
     for (const [i, p] of desks.entries()) {
-      const v = p.z ?? 0,
+      const v = p.level,
         x = p.x * w,
         y = p.y * h;
-      c.fillStyle = families[Math.floor(i / 4)];
+      c.fillStyle = families[familyOf(i)];
       c.globalAlpha = 0.38 + 0.62 * v;
       c.beginPath();
       c.arc(x, y, 1.5 + v * 4, 0, tau);
@@ -123,7 +118,7 @@ export function hud(canvas: HTMLCanvasElement, video: HTMLVideoElement) {
       const routes = state.tips[i],
         first = routes[0];
       if (!first) continue;
-      const color = tint[first.target] ?? "#ddfff7";
+      const color = colors[first.target] ?? "#ddfff7";
       c.save();
       c.translate(p.x, p.y);
       c.strokeStyle = c.fillStyle = color;

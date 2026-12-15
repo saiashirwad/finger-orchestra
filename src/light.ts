@@ -1,11 +1,13 @@
 import tgpu, { common, d, std } from "typegpu";
 
+import type { Root } from "./gpu.ts";
 import { sections } from "./stage.ts";
 
-export function light(root: Awaited<ReturnType<typeof tgpu.init>>, canvas: HTMLCanvasElement) {
+export type DeskReading = { x: number; y: number; level: number };
+
+export function light(root: Root, canvas: HTMLCanvasElement) {
   const context = root.configureContext({ canvas, alphaMode: "opaque" });
-  const desks = sections.map((_, i) => d.vec4f((i + 0.5) / sections.length, 0, 0, 0));
-  const stage = root.createUniform(d.arrayOf(d.vec4f, sections.length));
+  const positions = root.createUniform(d.arrayOf(d.vec4f, sections.length));
   const scene = root.createUniform(d.vec4f);
   const colors = root.createUniform(d.arrayOf(d.vec4f, 3), [
     d.vec4f(1, 0.85, 0.63, 1),
@@ -20,7 +22,7 @@ export function light(root: Awaited<ReturnType<typeof tgpu.init>>, canvas: HTMLC
       const t = scene.$.x;
       if (uv.y > 0.38) {
         for (let i = d.u32(0); i < 12; i++) {
-          const p = stage.$[i];
+          const p = positions.$[i];
           const dx = (uv.x - p.x) * 12;
           if (std.abs(dx) > 2.2) continue;
           const a = p.z;
@@ -42,6 +44,11 @@ export function light(root: Awaited<ReturnType<typeof tgpu.init>>, canvas: HTMLC
     }),
     targets: { format: navigator.gpu.getPreferredCanvasFormat() },
   });
+  const readings: DeskReading[] = sections.map((_, i) => ({
+    x: (i + 0.5) / sections.length,
+    y: 0,
+    level: 0,
+  }));
   let last = 0;
   return (now: number, levels: Float32Array, active: boolean) => {
     const w = canvas.clientWidth,
@@ -54,13 +61,16 @@ export function light(root: Awaited<ReturnType<typeof tgpu.init>>, canvas: HTMLC
     }
     const dt = now - last;
     last = now;
-    for (const [i, p] of desks.entries()) {
-      p.y = 0.81 + 0.09 * (2 * p.x - 1) ** 2;
+    const vertical = 5;
+    for (const [i, reading] of readings.entries()) {
+      const y = 0.81 + 0.09 * (2 * reading.x - 1) ** 2;
       const target = active ? 1 - Math.exp(-levels[i] * 23) : 0;
-      p.z += (target - p.z) * (1 - Math.exp(-dt / (target > p.z ? 40 : 165)));
+      reading.y = y;
+      const ms = target > reading.level ? 40 : 165;
+      reading.level += (target - reading.level) * (1 - Math.exp(-dt / ms));
     }
-    scene.write(d.vec4f(now * 0.001, 5, 0, 0));
-    stage.write(desks);
+    scene.write(d.vec4f(now * 0.001, vertical, 0, 0));
+    positions.write(readings.map((reading) => d.vec4f(reading.x, reading.y, reading.level, 0)));
     pipe
       .withColorAttachment({
         view: context,
@@ -69,6 +79,6 @@ export function light(root: Awaited<ReturnType<typeof tgpu.init>>, canvas: HTMLC
         storeOp: "store",
       })
       .draw(3);
-    return desks;
+    return readings;
   };
 }

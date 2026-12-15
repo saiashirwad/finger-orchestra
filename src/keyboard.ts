@@ -1,12 +1,11 @@
-import { performanceKeys, shortcuts, computerKey } from "./input";
-import { connectMidi } from "./midi";
-const el = (id: string) => document.getElementById(id)!;
-const button = (id: string) => document.querySelector<HTMLButtonElement>("#" + id)!;
+import { buttonById, byId } from "./dom.ts";
+import { computerKey, performanceKeys, shortcuts, type StartNote } from "./input.ts";
+import { connectMidi } from "./midi.ts";
 const pressed = (id: string, value: boolean) =>
-  button(id).setAttribute("aria-pressed", String(value));
+  byId(id).setAttribute("aria-pressed", String(value));
 export function mountKeyboard(
   unlock: () => void,
-  start: Parameters<typeof performanceKeys>[0],
+  start: StartNote,
   modulation: (amount: number) => void,
 ) {
   let octave = 0;
@@ -33,7 +32,7 @@ export function mountKeyboard(
         setTimeout(() => keys.lift("tap" + i), 300);
       }
     });
-    el("keys").append(k);
+    byId("keys").append(k);
     return k;
   });
   function refresh() {
@@ -42,15 +41,15 @@ export function mountKeyboard(
   }
   function transpose(step: number) {
     octave += step;
-    el("octave").textContent = (octave > 0 ? "+" : "") + octave;
-    button("down").disabled = octave <= -2;
-    button("up").disabled = octave >= 2;
+    byId("octave").textContent = (octave > 0 ? "+" : "") + octave;
+    buttonById("down").disabled = octave <= -2;
+    buttonById("up").disabled = octave >= 2;
     keyboard.forEach((k, i) => (k.title = "MIDI " + pitch(i) + " · " + shortcuts[i].toUpperCase()));
     refresh();
   }
-  button("down").addEventListener("click", () => transpose(-1));
-  button("up").addEventListener("click", () => transpose(1));
-  button("hold").addEventListener("click", () => {
+  buttonById("down").addEventListener("click", () => transpose(-1));
+  buttonById("up").addEventListener("click", () => transpose(1));
+  byId("hold").addEventListener("click", () => {
     keys.toggleHold();
     pressed("hold", keys.hold);
   });

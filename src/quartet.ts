@@ -1,5 +1,6 @@
 import { d, std } from "typegpu";
 
+import { peak } from "./dsp.ts";
 import { frames, rate } from "./stereo.ts";
 
 // Clockwise from twelve o'clock. Keep pitch classes stable through a morph.
@@ -16,12 +17,6 @@ export const chairs = [
   { name: "Cello", register: 0.5, air: 101, wood: 193, bridge: 1220, rise: 0.098, pan: 0.14 },
   { name: "Double bass", register: 0.25, air: 62, wood: 114, bridge: 760, rise: 0.148, pan: -0.08 },
 ] as const;
-
-function peak(f: number, center: number, q: number) {
-  "use gpu";
-  const u = ((f - center) * q) / center;
-  return 1 / (1 + u * u);
-}
 
 // Modal approximation of periodic stick-slip motion. Two polarizations per
 // string share a bow stroke. The resonances approximate each body's response.

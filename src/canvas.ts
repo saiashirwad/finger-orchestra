@@ -1,3 +1,4 @@
+import { fitCanvas, node } from "./dom.ts";
 import type { Parameters } from "./instrument.ts";
 import { balance, chairs } from "./quartet.ts";
 import { frames } from "./stereo.ts";
@@ -65,17 +66,21 @@ export function mountCanvas(canvas: HTMLCanvasElement, settings: Parameters) {
   const bands = new Float32Array(rays);
   const twirl = new Float32Array(rays);
   const impulses: { start: number; note: number; force: number }[] = [];
+  const compass = [
+    [0, 1],
+    [1, 0],
+    [0, -1],
+    [-1, 0],
+  ] as const;
   const quartet = chairs.map(({ name }, i) => ({
     name,
-    x: [0, 1, 0, -1][i],
-    y: [1, 0, -1, 0][i],
+    x: compass[i][0],
+    y: compass[i][1],
     family: i,
   }));
   const labels = quartet.map(({ name, x, y, family }) => {
-    const button = document.createElement("button");
-    button.className = "chair";
+    const button = node("button", "chair", name);
     button.hidden = !settings.bowed || settings.orchestra;
-    button.textContent = name;
     button.style.setProperty("--hue", hues[family].join(" "));
     function select() {
       settings.x = x;
@@ -207,12 +212,10 @@ export function mountCanvas(canvas: HTMLCanvasElement, settings: Parameters) {
     if (!frame) frame = requestAnimationFrame(draw);
   }
   function resize() {
-    w = canvas.clientWidth;
-    h = canvas.clientHeight;
-    const ratio = Math.min(2, devicePixelRatio);
-    canvas.width = w * ratio;
-    canvas.height = h * ratio;
-    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    const size = fitCanvas(canvas);
+    w = size.w;
+    h = size.h;
+    ctx.setTransform(size.dpr, 0, 0, size.dpr, 0, 0);
     radius = Math.max(1, Math.min(w * 0.324, h * 0.332));
     layer.width = layer.height = Math.round(Math.min(1060, Math.max(580, radius * 3.6)));
     image = ink.createImageData(layer.width, layer.height);
@@ -222,7 +225,7 @@ export function mountCanvas(canvas: HTMLCanvasElement, settings: Parameters) {
       button.style.left = w * 0.5 + ax * dx + "px";
       button.style.top = h * 0.5 - ay * dy + "px";
     });
-    request();
+    if (!settings.orchestra) request();
   }
   new ResizeObserver(resize).observe(canvas);
   resize();
@@ -268,5 +271,14 @@ export function mountCanvas(canvas: HTMLCanvasElement, settings: Parameters) {
     impulses.push({ note, force, start: performance.now() });
     request();
   }
-  return { audio, request, strike };
+  function hide() {
+    labels.forEach(({ button }) => {
+      button.hidden = true;
+    });
+    if (frame) {
+      cancelAnimationFrame(frame);
+      frame = 0;
+    }
+  }
+  return { audio, request, strike, hide };
 }

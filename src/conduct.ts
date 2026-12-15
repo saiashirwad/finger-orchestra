@@ -1,23 +1,19 @@
+import { buttonById, byId, canvasById, videoById } from "./dom.ts";
 import { conductor, type Point } from "./gesture.ts";
 import { hud } from "./hud.ts";
-import type { createInstrument } from "./instrument.ts";
+import type { Instrument } from "./instrument.ts";
 import { light } from "./light.ts";
 import { mappingPanel } from "./mapping-panel.ts";
 
-const byId = (id: string) => document.getElementById(id)!;
-export function mountConductor(
-  model: Pick<
-    Awaited<ReturnType<typeof createInstrument>>,
-    "root" | "settings" | "levels" | "active"
-  >,
-  unlock: () => void,
-) {
+type WorkerMessage = { type: "ready" } | { type: "error" } | { type: "hand"; hand: Point[] };
+
+export function mountConductor(model: Instrument, unlock: () => void) {
   const area = byId("conduct");
-  const camera = document.querySelector<HTMLButtonElement>("#camera")!;
+  const camera = buttonById("camera");
   const status = byId("tracking");
-  const video = document.querySelector("video")!;
-  const overlay = document.querySelector<HTMLCanvasElement>("#skeleton")!;
-  const field = document.querySelector<HTMLCanvasElement>("#light")!;
+  const video = videoById("camera-feed");
+  const overlay = canvasById("skeleton");
+  const field = canvasById("light");
   const paint = hud(overlay, video);
   const mappings = mappingPanel();
   const gesture = conductor(mappings.routes);
@@ -101,20 +97,21 @@ export function mountConductor(
       worker.addEventListener("error", () => {
         if (session === generation) stop("Tracker unavailable. Retry camera.");
       });
-      worker.addEventListener(
-        "message",
-        ({ data }: { data: { hand?: Point[]; error?: boolean; ready?: boolean } }) => {
-          if (session !== generation) return;
-          if (data.error) {
-            stop("Tracker unavailable. Retry camera.");
-            return;
-          }
+      worker.addEventListener("message", ({ data }: MessageEvent<WorkerMessage>) => {
+        if (session !== generation) return;
+        if (data.type === "error") {
+          stop("Tracker unavailable. Retry camera.");
+          return;
+        }
+        busy = false;
+        if (data.type === "ready") {
           ready = true;
-          busy = false;
-          lastResult = performance.now();
-          update(data.hand ?? [], lastResult);
-        },
-      );
+          return;
+        }
+        ready = true;
+        lastResult = performance.now();
+        update(data.hand, lastResult);
+      });
     } catch (error) {
       if (session === generation)
         stop(

@@ -4,10 +4,18 @@ import {
   neutral,
   presets,
   unit,
+  type Expression,
   type Route,
   type Signals,
+  type Target,
 } from "./mappings.ts";
 export type Point = { x: number; y: number; z?: number };
+export type ConductState = {
+  tips: { target: Target; value: number }[][];
+  signals: Signals | undefined;
+  controls: Expression;
+  tracking: boolean;
+};
 
 function distance(a: Point, b: Point) {
   return Math.hypot(a.x - b.x, a.y - b.y);
@@ -34,31 +42,36 @@ export function conductor(routes: Route[] = presets[0].routes) {
   const mapping = mapper();
   let signals: Signals | undefined;
   let x = 0.5,
+    y = 0.5,
     closedSince = Infinity;
   let lastSeen = -Infinity,
-    y = 0.5,
     lastBeat = -Infinity,
-    armed = false;
-  let controls = { ...neutral };
+    armed = false,
+    tracking = false;
+  let controls: Expression = { ...neutral };
   function reset() {
     mapping.reset();
     signals = undefined;
     closedSince = Infinity;
     armed = false;
     lastSeen = lastBeat = -Infinity;
+    tracking = false;
+    x = y = 0.5;
     controls = { ...neutral };
   }
-  function frame(hand: Point[], now: number) {
-    const dt = now - lastSeen;
-    if (dt > 200) reset();
+  function frame(hand: Point[], now: number): ConductState {
+    const dt = tracking ? now - lastSeen : 0;
+    if (tracking && dt > 200) reset();
     if (hand.length === 21) {
       const palm = hand[9];
-      const smooth = 1 - Math.exp(-dt / 70);
-      const speed = ((palm.y - y) * smooth * 1000) / Math.max(1, dt);
-      const lateral = ((palm.x - x) * smooth * 1000) / Math.max(1, dt);
+      const first = !tracking;
+      const smooth = first ? 1 : 1 - Math.exp(-dt / 70);
+      const speed = first ? 0 : ((palm.y - y) * smooth * 1000) / Math.max(1, dt);
+      const lateral = first ? 0 : ((palm.x - x) * smooth * 1000) / Math.max(1, dt);
       x += (palm.x - x) * smooth;
       y += (palm.y - y) * smooth;
       lastSeen = now;
+      tracking = true;
       if (speed < -0.43) armed = true;
       if (armed && speed > 0.95 && now - lastBeat > 360) {
         armed = false;
@@ -95,7 +108,7 @@ export function conductor(routes: Route[] = presets[0].routes) {
         .filter((r) => r.source === source)
         .map(({ target }) => ({ target, value: mapping.levels.get(target) ?? 0 })),
     );
-    return { tips, signals, controls, tracking: Number.isFinite(lastSeen) };
+    return { tips, signals, controls, tracking };
   }
   return { frame, reset };
 }

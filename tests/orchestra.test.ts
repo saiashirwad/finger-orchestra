@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { drive, orchestraModes } from "../src/orchestra.ts";
+import { radiationGains } from "../src/radiation.ts";
 import { newMix, plays, gains, register, sections } from "../src/stage.ts";
+import { harmonicNumber, stringModes } from "../src/strings.ts";
 
 void test("each desk and family is independent, including multi-solo and mute", () => {
   const m = newMix();
@@ -39,9 +42,6 @@ void test("each key stays in range without changing pitch class", () => {
   }
 });
 
-import { drive, orchestraModes } from "../src/orchestra.ts";
-import { harmonicNumber, stringModes } from "../src/silkwood.ts";
-
 void test("each group of eight string branches shares an integer harmonic", () => {
   for (let i = 0; i < stringModes; i++)
     assert.equal(harmonicNumber(i), (Math.floor(i / 8) % 64) + 1);
@@ -58,8 +58,6 @@ void test("physical drivers respond to their returning wave and remain bounded",
     }
   }
 });
-
-import { radiationGains } from "../src/radiation.ts";
 
 void test("every desk has a bounded calibration for each resonant mode", () => {
   assert.equal(radiationGains.length, sections.length);

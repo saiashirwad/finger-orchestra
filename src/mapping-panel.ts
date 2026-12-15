@@ -1,3 +1,4 @@
+import { buttonById, byId, node } from "./dom.ts";
 import {
   destinations,
   parseRoutes,
@@ -11,10 +12,12 @@ import {
   type Source,
 } from "./mappings.ts";
 
-const key = "silkwood.conduct.v1";
+const key = "fingorchestra.conduct.v1";
+const legacyKey = "silkwood.conduct.v1";
 type Preset = { name: string; routes: Route[] };
 type Library = { active: Preset; saved: Preset[] };
-function parse(value: unknown): Preset[] {
+
+function parse(value: unknown): Preset | undefined {
   if (
     !value ||
     typeof value !== "object" ||
@@ -22,13 +25,15 @@ function parse(value: unknown): Preset[] {
     !("name" in value) ||
     typeof value.name !== "string"
   )
-    return [];
+    return undefined;
   const routes = parseRoutes(value.routes);
-  return routes ? [{ name: value.name, routes }] : [];
+  return routes ? { name: value.name, routes } : undefined;
 }
+
 function load(): Library {
   try {
-    const data: unknown = JSON.parse(localStorage.getItem(key) ?? "null");
+    const raw = localStorage.getItem(key) ?? localStorage.getItem(legacyKey);
+    const data: unknown = JSON.parse(raw ?? "null");
     if (
       data &&
       typeof data === "object" &&
@@ -36,11 +41,17 @@ function load(): Library {
       "saved" in data &&
       Array.isArray(data.saved)
     ) {
-      const [active] = parse(data.active);
+      const active = parse(data.active);
       if (active) {
         // Editing a built-in clears its name. Only refresh unedited defaults.
-        if (active.name === presets[0].name) active.routes = structuredClone(presets[0].routes);
-        return { active, saved: data.saved.flatMap(parse) };
+        const builtin = presets.find((preset) => preset.name === active.name);
+        if (builtin) active.routes = structuredClone(builtin.routes);
+        const saved: Preset[] = [];
+        for (const item of data.saved) {
+          const preset = parse(item);
+          if (preset) saved.push(preset);
+        }
+        return { active, saved };
       }
     }
   } catch {
@@ -49,23 +60,17 @@ function load(): Library {
   return { active: structuredClone(presets[0]), saved: [] };
 }
 
-function node<K extends keyof HTMLElementTagNameMap>(tag: K, text = "") {
-  const el = document.createElement(tag);
-  el.textContent = text;
-  return el;
-}
 export function mappingPanel() {
-  const button = document.querySelector<HTMLButtonElement>("#mapping-toggle")!;
-  const panel = document.querySelector<HTMLElement>("#mappings")!;
+  const button = buttonById("mapping-toggle");
+  const panel = byId("mappings");
   const library = load();
   const { active, saved } = library;
   const meters = new Map<Source, HTMLMeterElement>();
   const menu = node("select");
   menu.setAttribute("aria-label", "Gesture preset");
-  const save = node("button", "Save as");
-  const remove = node("button", "Delete");
-  const row = node("div");
-  row.className = "preset-bar";
+  const save = node("button", "", "Save as");
+  const remove = node("button", "", "Delete");
+  const row = node("div", "preset-bar");
   row.append(menu, save, remove);
   const form = node("form");
   const name = node("input");
@@ -73,26 +78,35 @@ export function mappingPanel() {
   name.setAttribute("aria-label", "Preset name");
   name.maxLength = 32;
   name.required = true;
-  const cancel = node("button", "Cancel");
+  const cancel = node("button", "", "Cancel");
   cancel.type = "button";
   cancel.addEventListener("click", () => {
     form.hidden = true;
     row.hidden = false;
   });
-  form.append(name, node("button", "Save"), cancel);
+  form.append(name, node("button", "", "Save"), cancel);
   form.hidden = true;
   const notice = node("div");
   notice.setAttribute("role", "status");
-  const list = node("div");
-  list.className = "gesture-list";
+  const list = node("div", "gesture-list");
   panel.append(row, form, notice, list);
   const presetsList = () => [...presets, ...saved];
-  function write() {
+  let saveTimer: number | undefined;
+  function flush() {
+    if (saveTimer !== undefined) {
+      clearTimeout(saveTimer);
+      saveTimer = undefined;
+    }
     try {
       localStorage.setItem(key, JSON.stringify(library));
+      notice.textContent = "";
     } catch {
       notice.textContent = "Storage unavailable. Changes last until reload.";
     }
+  }
+  function scheduleWrite() {
+    if (saveTimer !== undefined) clearTimeout(saveTimer);
+    saveTimer = window.setTimeout(flush, 120);
   }
   function options() {
     const items = presetsList();
@@ -106,7 +120,7 @@ export function mappingPanel() {
       active.name = "";
       options();
     }
-    write();
+    scheduleWrite();
   }
   function choose(p: Preset) {
     active.name = p.name;
@@ -114,7 +128,7 @@ export function mappingPanel() {
     notice.textContent = "";
     options();
     draw();
-    write();
+    flush();
   }
   menu.addEventListener("change", () => {
     const p = presetsList().find((item) => item.name === menu.value);
@@ -154,12 +168,11 @@ export function mappingPanel() {
     saved.splice(i, 1);
     active.name = "";
     options();
-    write();
+    flush();
   });
 
   function editor(r: Route, refresh: () => void) {
-    const box = node("div");
-    box.className = "route";
+    const box = node("div", "route");
     const target = node("select");
     target.setAttribute("aria-label", sources[r.source] + " parameter");
     for (const t of targetKeys) {
@@ -175,14 +188,14 @@ export function mappingPanel() {
       changed();
       refresh();
     });
-    const reverse = node("button", "Invert");
+    const reverse = node("button", "", "Invert");
     reverse.setAttribute("aria-pressed", String(r.invert));
     reverse.addEventListener("click", () => {
       r.invert = !r.invert;
       reverse.setAttribute("aria-pressed", String(r.invert));
       changed();
     });
-    const del = node("button", "×");
+    const del = node("button", "", "×");
     del.setAttribute("aria-label", "Remove " + destinations[r.target]);
     del.addEventListener("click", () => {
       active.routes.splice(active.routes.indexOf(r), 1);
@@ -192,16 +205,15 @@ export function mappingPanel() {
     const head = node("div");
     head.append(target, reverse, del);
     box.append(head);
-    const grid = node("div");
-    grid.className = "route-grid";
+    const grid = node("div", "route-grid");
     for (const [field, title, min, max, unit] of [
       ["min", "Min", 0, 100, "%"],
       ["max", "Max", 0, 100, "%"],
       ["sensitivity", "Sensitivity", 10, 300, "%"],
       ["smoothing", "Smoothing", 0, 500, " ms"],
     ] as const) {
-      const label = node("label", title),
-        value = node("output", r[field] + unit),
+      const label = node("label", "", title),
+        value = node("output", "", r[field] + unit),
         input = node("input");
       input.type = "range";
       input.min = String(min);
@@ -235,7 +247,7 @@ export function mappingPanel() {
       meter.setAttribute("aria-label", sources[source] + " input");
       meters.set(source, meter);
       const targets = node("span");
-      summary.append(node("span", sources[source]), targets, meter);
+      summary.append(node("span", "", sources[source]), targets, meter);
       const body = node("div");
       detail.append(summary, body);
       function refresh() {
@@ -245,7 +257,7 @@ export function mappingPanel() {
         body.replaceChildren(...routes.map((r) => editor(r, refresh)));
         const available = targetKeys.find((t) => !routes.some((r) => r.target === t));
         if (available) {
-          const add = node("button", "+ Add parameter");
+          const add = node("button", "", "+ Add parameter");
           add.addEventListener("click", () => {
             active.routes.push(route(source, available));
             changed();
@@ -268,13 +280,14 @@ export function mappingPanel() {
     panel.hidden = !open;
     button.setAttribute("aria-expanded", String(open));
     if (!open) {
+      if (saveTimer !== undefined) flush();
       button.focus({ preventScroll: true });
       form.hidden = true;
       row.hidden = false;
     }
   }
   button.addEventListener("click", () => show(Boolean(panel.hidden)));
-  document.querySelector("#mapping-close")!.addEventListener("click", () => show(false));
+  byId("mapping-close").addEventListener("click", () => show(false));
   window.addEventListener(
     "keydown",
     (event) => {
@@ -287,9 +300,13 @@ export function mappingPanel() {
     },
     { capture: true },
   );
+  window.addEventListener("pagehide", () => {
+    if (saveTimer !== undefined) flush();
+  });
   options();
   draw();
   return {
+    // Mutated in place by choose() and route edits so conductor keeps this reference.
     routes: active.routes,
     close() {
       if (!panel.hidden) show(false);

@@ -1,19 +1,22 @@
 import "./style.css";
 import { mountCanvas } from "./canvas.ts";
 import { mountConductor } from "./conduct.ts";
-import { createInstrument, playback } from "./instrument.ts";
+import { byId, canvasById } from "./dom.ts";
+import { createInstrument } from "./instrument.ts";
 import { mountKeyboard } from "./keyboard.ts";
 import { mountMixer } from "./mixer.ts";
+import { playback } from "./playback.ts";
+import { mountSettings } from "./settings.ts";
 
-const el = (id: string) => document.getElementById(id)!;
-const hint = el("hint");
+const hint = byId("hint");
 function message(text: string) {
+  hint.hidden = false;
   hint.classList.remove("quiet");
   hint.textContent = text;
 }
 function panel(button: string, target: string) {
-  const toggle = el(button);
-  const content = el(target);
+  const toggle = byId(button);
+  const content = byId(target);
   function show(open: boolean) {
     content.hidden = !open;
     toggle.setAttribute("aria-expanded", String(open));
@@ -21,51 +24,48 @@ function panel(button: string, target: string) {
   toggle.addEventListener("click", () => show(Boolean(content.hidden)));
   return show;
 }
-const settings = panel("settings", "panel");
-const keyboard = panel("piano", "keyboard");
+const settingsPanel = panel("settings", "panel");
+const keyboardPanel = panel("piano", "keyboard");
 window.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") settings(false);
+  if (e.key === "Escape") settingsPanel(false);
 });
 window.addEventListener("pointerdown", (e) => {
   if (
     e.target instanceof Node &&
-    !el("panel").contains(e.target) &&
-    !el("settings").contains(e.target)
+    !byId("panel").contains(e.target) &&
+    !byId("settings").contains(e.target)
   )
-    settings(false);
+    settingsPanel(false);
 });
 function fail(error: unknown) {
   console.error(error);
-  hint.hidden = false;
   message("Audio unavailable. Reload to try again.");
 }
 async function init() {
   if (!navigator.gpu) {
-    hint.hidden = false;
     message("No WebGPU");
     return;
   }
   const model = await createInstrument();
-  mountMixer(el("mixer"), model.settings);
-  const canvas = document.querySelector("canvas")!;
+  mountMixer(byId("mixer"), model.settings);
+  const canvas = canvasById("instrument");
   let view: ReturnType<typeof mountCanvas> | undefined;
-  const mode = document.querySelector<HTMLSelectElement>("#model")!;
   const player = playback(model, (pcm) => view?.audio(pcm), fail);
-  const showConductor = mountConductor(model, player.unlock);
+  const showConductor = mountConductor(model, () => player.unlock());
+  const settings = mountSettings(model, player, changeMode);
   let conducting = true;
   function switchView() {
-    const visible = model.settings.orchestra && conducting;
-    document.querySelector("header")!.hidden = visible;
-    if (visible) {
-      settings(false);
-      keyboard(false);
+    const conductingView = model.settings.orchestra && conducting;
+    byId("header").hidden = conductingView;
+    if (conductingView) {
+      settingsPanel(false);
+      keyboardPanel(false);
     }
-    el("views").hidden = !model.settings.orchestra;
-    el("conductTab").setAttribute("aria-pressed", String(conducting));
-    el("mixTab").setAttribute("aria-pressed", String(!conducting));
-    el("mixer").hidden = !model.settings.orchestra || conducting;
-    hint.hidden = visible;
-    showConductor(visible);
+    byId("views").hidden = !model.settings.orchestra;
+    byId("conductTab").setAttribute("aria-pressed", String(conducting));
+    byId("mixTab").setAttribute("aria-pressed", String(!conducting));
+    byId("mixer").hidden = !model.settings.orchestra || conducting;
+    showConductor(conductingView);
   }
   window.addEventListener("keydown", (event) => {
     if (
@@ -81,21 +81,14 @@ async function init() {
     }
   });
   for (const id of ["conductTab", "mixTab"])
-    el(id).addEventListener("click", () => {
+    byId(id).addEventListener("click", () => {
       conducting = id === "conductTab";
       switchView();
     });
   function changeMode() {
-    const orchestra = mode.value === "Orchestra";
-
+    settings.applyMode();
+    const orchestra = model.settings.orchestra;
     canvas.hidden = orchestra;
-    model.settings.orchestra = orchestra;
-    model.settings.bowed = mode.value !== "Felt";
-    model.settings.x = model.settings.y = 0;
-    for (const key of ["stiffness", "coupling", "body", "sustain"]) el(key).hidden = orchestra;
-    el("pressure").firstChild!.textContent = orchestra ? "Expression" : "Bow pressure";
-    el("pressure").hidden = !model.settings.bowed;
-    if (!orchestra) view ??= mountCanvas(canvas, model.settings);
     canvas.setAttribute(
       "aria-label",
       model.settings.bowed
@@ -103,43 +96,19 @@ async function init() {
         : "Drag horizontally for strike position and vertically for felt hardness",
     );
     switchView();
-    view?.request();
-    mode.blur();
+    if (orchestra) view?.hide();
+    else {
+      view ??= mountCanvas(canvas, model.settings);
+      view.request();
+    }
   }
-  mode.addEventListener("change", changeMode);
-  window.addEventListener("pointerdown", player.unlock, { once: true });
-  const controls = [
-    ["volume", "Volume"],
-    ["pressure", "Bow pressure"],
-    ["stiffness", "Stiffness"],
-    ["coupling", "Coupling"],
-    ["body", "Body"],
-    ["sustain", "Sustain"],
-    ["damping", "Damping"],
-  ] as const;
-  for (const [key, name] of controls) {
-    const label = document.createElement("label");
-    const value = document.createElement("output");
-    const input = document.createElement("input");
-    input.type = "range";
-    input.value = String(model.settings[key] * 100);
-    value.textContent = input.value + "%";
-    label.id = key;
-    label.append(name, value, input);
-    input.addEventListener("input", () => {
-      const level = input.valueAsNumber / 100;
-      if (key === "volume") player.volume(level);
-      else model.settings[key] = level;
-      value.textContent = input.value + "%";
-    });
-    el("controls").append(label);
-  }
+  window.addEventListener("pointerdown", () => player.unlock(), { once: true });
   changeMode();
   message(
     matchMedia("(pointer:coarse)").matches ? "Open the keyboard to play" : "Play Z–M, Q–I or MIDI",
   );
   mountKeyboard(
-    player.unlock,
+    () => player.unlock(),
     (note, velocity) => {
       const audio = player.unlock();
       if (audio.state === "suspended") {
@@ -150,11 +119,7 @@ async function init() {
       return player.start(note, velocity);
     },
     (amount) => {
-      if (model.settings.bowed) {
-        model.settings.pressure = amount;
-        el("pressure").querySelector("input")!.value = String(Math.round(amount * 100));
-        el("pressure").querySelector("output")!.textContent = Math.round(amount * 100) + "%";
-      } else model.settings.hardness = 0.12 + 0.83 * amount;
+      settings.setPressure(amount);
       view?.request();
     },
   );

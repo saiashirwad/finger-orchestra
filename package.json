@@ -1,5 +1,5 @@
 {
-  "name": "silkwood",
+  "name": "finger-orchestra",
   "private": true,
   "type": "module",
   "scripts": {
@@ -32,5 +32,8 @@
     "typescript": "^7.0.2",
     "unplugin-typegpu": "^0.12.9",
     "vite": "^8.4.2"
+  },
+  "engines": {
+    "node": ">=24"
   }
 }

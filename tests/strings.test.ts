@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { stringFrequency, excitation, releaseRate } from "../src/silkwood.ts";
+import { releaseRate } from "../src/dsp.ts";
+import { excitation, stringFrequency } from "../src/strings.ts";
 import { bank } from "../src/voices.ts";
 
 void test("the central string stays in tune and only upper harmonics stretch", () => {
@@ -20,7 +21,7 @@ void test("firmer felt and stronger strikes excite proportionally more high harm
   assert.ok(color(0.9, 0.8) > color(0.1, 0.8));
   assert.ok(color(0.5, 1) > color(0.5, 0.3));
 });
-void test("Silkwood sends a strike, a held key and a damped release to the GPU", () => {
+void test("the strings engine sends a strike, a held key and a damped release to the GPU", () => {
   const notes = bank();
   const release = notes.start(57, 0.75);
   const [first] = notes.advance(0.54);

@@ -1,10 +1,11 @@
 import tgpu, { d, std } from "typegpu";
 
+import { peak, releaseRate } from "./dsp.ts";
+import type { Root } from "./gpu.ts";
 import type { Expression } from "./mappings.ts";
 import { radiationGains } from "./radiation.ts";
-import { releaseRate } from "./silkwood.ts";
-import { gains, plays, type Mix, register, sections } from "./stage.ts";
-import { frames, rate, stereo } from "./stereo.ts";
+import { familyOf, gains, plays, type Mix, register, sections } from "./stage.ts";
+import { frames, meterOffset, rate, stereo } from "./stereo.ts";
 import { voiceCount } from "./voices.ts";
 
 const players = 4;
@@ -30,12 +31,6 @@ const bodies = [
   [295, 1050, 0.052, 0.87],
   [92, 430, 0.082, 1.03],
 ];
-
-function peak(f: number, center: number, q: number) {
-  "use gpu";
-  const u = ((f - center) * q) / center;
-  return 1 / (1 + u * u);
-}
 
 // Prescribed periodic motion at the contact. The returning wave loads the
 // driver. Pressure and flow here are dimensionless, relative to full scale.
@@ -70,12 +65,11 @@ export function drive(section: number, phase: number, pressure: number, back: nu
   return (2.05 * aperture * (0.52 + 0.61 * aperture) - 0.53) * std.sqrt(drop);
 }
 
-export function createOrchestra(
-  root: Awaited<ReturnType<typeof tgpu.init>>,
-  levels = new Float32Array(sections.length),
-) {
-  const { samples, pickup, render, output } = stereo(root, orchestraModes, sections.length);
-  const articulations = root.createReadonly(d.arrayOf(d.f32, desks));
+export function createOrchestra(root: Root, levels = new Float32Array(sections.length)) {
+  const { samples, pickup, render, readback } = stereo(root, orchestraModes, {
+    meters: sections.length,
+  });
+  const deskSeeds = root.createReadonly(d.arrayOf(d.f32, desks));
   const notes = root.createReadonly(d.arrayOf(d.vec4f, desks));
   const geometry = root.createUniform(
     d.arrayOf(d.vec4f, sections.length),
@@ -115,7 +109,7 @@ export function createOrchestra(
           return;
         }
         const seed =
-          d.f32(i % players) * 2.39 + d.f32(s) * 1.71 + note.x * 0.031 + articulations.$[desk];
+          d.f32(i % players) * 2.39 + d.f32(s) * 1.71 + note.x * 0.031 + deskSeeds.$[desk];
         const fresh = note.z === 0 || prev.x === 0;
         const age = note.z;
         const bow = s < 4;
@@ -183,7 +177,7 @@ export function createOrchestra(
   });
   // One complex pole per damped mode. Its two state coordinates are the
   // quadratures of the vibration. Apply the external force every sample.
-  // Append section energies to the existing stereo readback, outside the PCM range.
+  // Meter slots follow the stereo PCM block in the shared readback buffer.
   const stride = voiceCount * players * partials;
   const meter = root.createComputePipeline({
     compute: tgpu.computeFn({
@@ -196,7 +190,7 @@ export function createOrchestra(
         const m = modes.$[id.x * stride + j];
         power += (m.x * m.x + m.y * m.y) * m.z * m.z;
       }
-      output.$[frames * 2 + id.x] = std.sqrt(power);
+      readback.$[meterOffset + id.x] = std.sqrt(power);
     }),
   });
   const resonate = root.createComputePipeline({
@@ -241,10 +235,7 @@ export function createOrchestra(
           std.select(1, 0.48, section === 6 && i % 2 === 1) *
           (1 - std.smoothstep(15500, 20000, f));
         const character =
-          d.f32(path % players) * 1.73 +
-          d.f32(section) * 2.47 +
-          articulations.$[desk] +
-          0.013 * note.x;
+          d.f32(path % players) * 1.73 + d.f32(section) * 2.47 + deskSeeds.$[desk] + 0.013 * note.x;
         const delay = (0.5 + 0.5 * std.sin(character)) * body.z * 0.55;
         const age = std.max(0, note.z + frames / rate - delay);
         const onset =
@@ -299,7 +290,7 @@ export function createOrchestra(
   });
 
   let take = 0;
-  const gestures = new Float32Array(desks);
+  const seeds = new Float32Array(desks);
   const inputs = Array.from({ length: desks }, () => d.vec4f(0));
   return (
     keys: d.v4f[],
@@ -312,12 +303,12 @@ export function createOrchestra(
     },
   ) => {
     const e = settings.expression;
-    const families = [
+    const familyLevels = [
       e.strings * Math.sqrt(1 - e.balance),
       e.winds,
       e.brass * Math.sqrt(1 + e.balance),
     ];
-    const weights = gains(settings.mix).map((gain, i) => gain * families[Math.floor(i / 4)]);
+    const weights = gains(settings.mix).map((gain, i) => gain * familyLevels[familyOf(i)]);
     technique.write(d.vec4f(e.vibrato, e.bow, e.articulation, 0));
     const held = keys.filter((k) => k.y === 1).map((k) => k.x);
     const lowest = Math.min(...held);
@@ -327,7 +318,7 @@ export function createOrchestra(
       const midi = Math.round(69 + 12 * Math.log2(key.x / 440));
       for (const [s, weight] of weights.entries()) {
         const p = inputs[s * voiceCount + v];
-        if (key.z === 0) gestures[s * voiceCount + v] = take;
+        if (key.z === 0) seeds[s * voiceCount + v] = take;
         if (key.y === 0 || key.y === 3) {
           p.x = 0;
           continue;
@@ -339,7 +330,7 @@ export function createOrchestra(
         p.w = key.w;
       }
     }
-    articulations.write(gestures);
+    deskSeeds.write(seeds);
     notes.write(inputs);
     const { gain, tone, accent } = settings.expression;
     const pressure = Math.max(0, Math.min(1, settings.pressure + tone * 0.55 + accent * 0.2));

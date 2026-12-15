@@ -1,12 +1,6 @@
+import { node } from "./dom.ts";
 import type { Parameters } from "./instrument.ts";
-import { families, newMix, roles, sections } from "./stage.ts";
-
-function node<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text = "") {
-  const el = document.createElement(tag);
-  el.className = cls;
-  el.textContent = text;
-  return el;
-}
+import { families, newMix, roles, sections, sectionsPerFamily } from "./stage.ts";
 
 function level(name: string, initial: number, onInput: (level: number) => void, rotary = false) {
   const box = node("div", rotary ? "dial" : "fader");
@@ -80,7 +74,8 @@ export function mountMixer(container: HTMLElement, settings: Parameters) {
         level(name, mix.groups[index], (v) => (mix.groups[index] = v), true),
       );
       group.append(top);
-      for (let i = index * 4; i < index * 4 + 4; i++) {
+      const start = index * sectionsPerFamily;
+      for (let i = start; i < start + sectionsPerFamily; i++) {
         const part = mix.parts[i];
         const label = sections[i].name;
         const row = node("div", "desk");
