@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#101112" />
+    <title>Silkwood</title>
+    <script type="module" src="/src/main.ts"></script>
+  </head>
+  <body>
+    <main>
+      <canvas
+        aria-label="Drag horizontally to move the hammer and vertically to change felt hardness"
+      ></canvas>
+      <header>
+        <h1>Silkwood</h1>
+        <button
+          class="icon"
+          id="piano"
+          aria-label="Keyboard"
+          aria-controls="keyboard"
+          aria-expanded="false"
+          title="Keyboard"
+        >
+          <svg viewBox="0 0 24 24">
+            <rect x="2" y="5" width="20" height="14" rx="2" />
+            <path d="M7 5v14m5-14v14m5-14v14M6 5v8h2V5m8 0v8h2V5" />
+          </svg>
+        </button>
+        <button
+          class="icon"
+          id="settings"
+          aria-label="Settings"
+          aria-expanded="false"
+          aria-controls="panel"
+          title="Settings"
+        >
+          <svg viewBox="0 0 24 24">
+            <path d="M3 8h5m4 0h9M3 16h10m4 0h4" />
+            <circle cx="10" cy="8" r="2" />
+            <circle cx="15" cy="16" r="2" />
+          </svg>
+        </button>
+      </header>
+      <aside id="panel" hidden>
+        <div id="controls"></div>
+        <div class="devices">
+          <button id="midi">Connect MIDI</button
+          ><select id="ports" aria-label="MIDI input" hidden></select
+          ><output id="midiInfo"></output>
+        </div>
+      </aside>
+      <div id="hint" role="status">Starting instrument…</div>
+    </main>
+    <section id="keyboard" hidden>
+      <div class="octaves">
+        <div>
+          <button id="down" aria-label="Octave down">−</button><output id="octave">0</output
+          ><button id="up" aria-label="Octave up">+</button>
+        </div>
+        <button id="hold" aria-pressed="false">Hold</button>
+      </div>
+      <div id="keys"></div>
+    </section>
+  </body>
+</html>
