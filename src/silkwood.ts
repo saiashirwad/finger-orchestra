@@ -1,5 +1,6 @@
 import tgpu, { d, std } from "typegpu";
 
+import { balance, bow, chairs } from "./quartet.ts";
 import { frames, rate, stereo } from "./stereo.ts";
 
 const pi = Math.PI;
@@ -53,11 +54,20 @@ export function excitation(
   const u = (hz * h) / cutoff;
   return (velocity * strike * std.exp(-0.5 * u * u)) / std.pow(h, 0.81);
 }
+export function harmonicNumber(index: number) {
+  "use gpu";
+  return d.f32((d.u32(index / branches) % harmonics) + 1);
+}
 export function createStrings(root: Awaited<ReturnType<typeof tgpu.init>>) {
   const { render, samples, pickup } = stereo(root, stringModes);
   const notes = root.createReadonly(d.arrayOf(d.vec4f, 8));
   const material = root.createUniform(d.vec4f);
   const contact = root.createUniform(d.vec4f);
+  const profiles = root.createReadonly(
+    d.arrayOf(d.vec4f, 4),
+    chairs.map((c) => d.vec4f(c.register, c.air, c.wood, c.bridge)),
+  );
+  const section = root.createReadonly(d.arrayOf(d.vec4f, 4));
   const state = root.createMutable(d.arrayOf(d.vec4f, stringModes));
   const advance = root.createComputePipeline({
     compute: tgpu.computeFn({ in: { id: d.builtin.globalInvocationId }, workgroupSize: [64] })(
@@ -70,61 +80,90 @@ export function createStrings(root: Awaited<ReturnType<typeof tgpu.init>>) {
           pickup.$[i] = d.vec2f(0, 0);
           return;
         }
-        const h = d.f32(((i / branches) % harmonics) + 1);
+        const h = harmonicNumber(i);
         const branch = d.f32(i % branches);
-        const group = d.f32((i % branches) / 2);
+        const group = d.f32(d.u32((i % branches) / 2));
         const vertical = i % 2 === 0;
         const p = material.$;
         const q = contact.$;
-        const f = stringFrequency(note.x, h, branch, p.x, p.y);
-        const angle = (2 * pi * f) / rate;
-        const weight = std.select(std.select(0.136, 0.074, group === 3), 0.654, group === 0);
-        const pan = std.select(std.select(-0.67, 0.67, group === 2), 0, group === 0 || group === 3);
-        pickup.$[i] = d.vec2f(std.sqrt(1 - pan), std.sqrt(1 + pan));
-        const body =
-          1 +
-          p.z *
-            (0.63 * band(f, 182, 51) +
-              0.52 * band(f, 374, 89) +
-              0.39 * band(f, 861, 178) +
-              0.25 * band(f, 1620, 350) -
-              0.24);
-        const strength = excitation(note.x, h, q.x, q.y, note.w);
-        // The short bright attack decays independently of the sustained string.
-        const impact = 1 + note.w * std.smoothstep(1, 5, h) * std.exp(-note.z * 24) * 0.86;
-        const target =
-          impact *
-          0.17 *
-          strength *
-          body *
-          weight *
-          std.select(0.205, 0.94, vertical) *
-          (1 - std.smoothstep(14800, 19500, f));
-        const loss =
-          (0.34 + 0.00047 * f + 0.00000025 * f * f) *
-          std.select(0.48, 1, vertical) *
-          (1 + 0.21 * group);
-        const decay = std.exp((-loss * frames) / rate);
-        const sustain = p.w * p.w * std.exp(-0.00039 * f);
-        // Store modal energy independently of pickup gain, so live controls
-        // can change the timbre without re-striking the string.
         const fresh = note.z === 0 || last.w === 0;
-        const previous = std.select(last.w, 1, fresh);
-        let energy = d.f32(sustain + (previous - sustain) * decay);
-        if (note.y !== 1) {
-          energy = previous * std.exp((-(releaseRate(q.z) + loss) * frames) / rate);
-          if (note.y === 0 || note.y === 3) energy = 0;
+        let f = d.f32(0);
+        let pan = d.f32(0);
+        let energy = d.f32(0);
+        let amplitude = d.f32(0);
+        if (q.w >= 0) {
+          const index = d.u32((i % branches) / 2);
+          const drive = bow(
+            note,
+            h,
+            vertical,
+            profiles.$[index],
+            section.$[index],
+            p,
+            q.w,
+            std.select(last.w, 0, fresh),
+            releaseRate(q.z),
+          );
+          f = drive.x;
+          amplitude = drive.y;
+          pan = drive.z;
+          energy = drive.w;
+        } else {
+          f = stringFrequency(note.x, h, branch, p.x, p.y);
+
+          const weight = std.select(std.select(0.136, 0.074, group === 3), 0.654, group === 0);
+          pan = std.select(std.select(-0.67, 0.67, group === 2), 0, group === 0 || group === 3);
+
+          const body =
+            1 +
+            p.z *
+              (0.63 * band(f, 182, 51) +
+                0.52 * band(f, 374, 89) +
+                0.39 * band(f, 861, 178) +
+                0.25 * band(f, 1620, 350) -
+                0.24);
+          const strength = excitation(note.x, h, q.x, q.y, note.w);
+          // The short bright attack decays independently of the sustained string.
+          const impact = 1 + note.w * std.smoothstep(1, 5, h) * std.exp(-note.z * 24) * 0.86;
+          const target =
+            impact *
+            0.17 *
+            strength *
+            body *
+            weight *
+            std.select(0.205, 0.94, vertical) *
+            (1 - std.smoothstep(14800, 19500, f));
+          const loss =
+            (0.34 + 0.00047 * f + 0.00000025 * f * f) *
+            std.select(0.48, 1, vertical) *
+            (1 + 0.21 * group);
+          const decay = std.exp((-loss * frames) / rate);
+          const sustain = p.w * p.w * std.exp(-0.00039 * f);
+          // Store modal energy independently of pickup gain, so live controls
+          // can change the timbre without re-striking the string.
+          const previous = std.select(last.w, 1, fresh);
+          energy = d.f32(sustain + (previous - sustain) * decay);
+          if (note.y !== 1) {
+            energy = previous * std.exp((-(releaseRate(q.z) + loss) * frames) / rate);
+            if (note.y === 0 || note.y === 3) energy = 0;
+          }
+          amplitude = energy * target;
         }
+        const angle = (2 * pi * f) / rate;
+        pickup.$[i] = d.vec2f(std.sqrt(1 - pan), std.sqrt(1 + pan));
         const old = note.z === 0 && std.abs(last.z) > 0.000001;
         const speed = std.select(angle, last.x, old);
         let phase = d.f32(last.y);
-        if (fresh && !old) phase = std.select(0.46, 0, vertical);
+        if (fresh && !old) {
+          phase = std.select(0.46, 0, vertical);
+          if (q.w >= 0) phase += h * (0.32 + group * 1.24) + 0.43 * std.sin(h * group);
+        }
         const c = std.cos(speed);
         const s = std.sin(speed);
         let re = d.f32(std.cos(phase));
         let im = d.f32(std.sin(phase));
         let gain = d.f32(last.z);
-        const end = std.select(energy * target, 0, old);
+        const end = std.select(amplitude, 0, old);
         const slope = (end - gain) / frames;
         for (let t = d.u32(0); t < frames; t++) {
           samples.$[t * stringModes + i] = im * gain;
@@ -142,10 +181,18 @@ export function createStrings(root: Awaited<ReturnType<typeof tgpu.init>>) {
       },
     ),
   });
-  function block(keys: d.v4f[], p: Strings, position: number, hardness: number) {
+  function block(
+    keys: d.v4f[],
+    p: Strings,
+    position: number,
+    hardness: number,
+    ensemble?: { x: number; y: number; pressure: number },
+  ) {
     notes.write(keys);
     material.write(d.vec4f(p.stiffness, p.coupling, p.body, p.sustain));
-    contact.write(d.vec4f(position, hardness, p.damping, 0));
+    const gains = balance(ensemble?.x ?? 0, ensemble?.y ?? 0);
+    section.write(chairs.map((chair, i) => d.vec4f(chair.rise, chair.pan, Math.sqrt(gains[i]), 0)));
+    contact.write(d.vec4f(position, hardness, p.damping, ensemble?.pressure ?? -1));
     advance.dispatchWorkgroups(stringModes / 64);
     return render();
   }

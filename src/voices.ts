@@ -2,10 +2,10 @@ import { d } from "typegpu";
 
 import { releaseRate } from "./silkwood.ts";
 import { frames, rate } from "./stereo.ts";
-const voices = 8;
+export const voiceCount = 8;
 const dt = frames / rate;
 export function bank() {
-  const notes = Array.from({ length: voices }, () => ({
+  const notes = Array.from({ length: voiceCount }, () => ({
     hz: 0,
     velocity: 0,
     age: 0,

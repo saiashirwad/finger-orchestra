@@ -12,14 +12,20 @@
     "lint:fix": "oxlint --type-aware --fix .",
     "typecheck": "tsc --noEmit",
     "check": "npm run fmt:check && npm run lint && npm test && npm run build",
-    "test": "node --test tests/*.test.ts"
+    "test": "node --test tests/*.test.ts",
+    "deploy": "alchemy deploy --stage prod --yes"
   },
   "dependencies": {
+    "@mediapipe/tasks-vision": "^1.4.0",
     "typegpu": "^0.12.12"
   },
   "devDependencies": {
+    "@alchemy.run/cloudflare": "2.0.0-beta.87",
+    "@effect/platform-node": "4.2.1",
     "@types/node": "^24.19.5",
     "@webgpu/types": "^0.1.74",
+    "alchemy": "2.0.0-beta.87",
+    "effect": "4.2.1",
     "oxfmt": "^0.83.0",
     "oxlint": "^1.98.0",
     "oxlint-tsgolint": "^7.0.2009",

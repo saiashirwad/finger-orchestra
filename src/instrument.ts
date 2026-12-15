@@ -1,26 +1,62 @@
 import tgpu from "typegpu";
 
+import { neutral } from "./gesture.ts";
+import { createOrchestra } from "./orchestra.ts";
 import { createStrings, felt } from "./silkwood.ts";
+import { newMix } from "./stage.ts";
 import { frames, rate } from "./stereo.ts";
 import { bank } from "./voices.ts";
 
-export const defaults = { ...felt, position: 0.34, hardness: 0.46, volume: 0.62 };
+export const defaults = {
+  ...felt,
+  bowed: true,
+  orchestra: true,
+  x: 0,
+  y: 0,
+  pressure: 0.55,
+  position: 0.34,
+  hardness: 0.46,
+  volume: 0.62,
+  hall: 0.38,
+  mix: newMix(),
+  expression: { ...neutral },
+};
 export type Parameters = typeof defaults;
 
 export async function createInstrument() {
   const root = await tgpu.init();
+  const levels = new Float32Array(defaults.mix.parts.length);
+  const orchestra = createOrchestra(root, levels);
   const block = createStrings(root);
   const voices = bank();
-  const settings = { ...defaults };
+  const settings = { ...defaults, mix: newMix() };
+  let tail = 0;
   function render() {
-    return block(voices.advance(settings.damping), settings, settings.position, settings.hardness);
+    const keys = voices.advance(settings.damping);
+    if (settings.orchestra) {
+      tail =
+        voices.active() && (settings.expression.hall ?? settings.hall) > 0
+          ? Math.ceil((rate * 1.4) / frames)
+          : Math.max(0, tail - 1);
+      return orchestra(keys, settings);
+    }
+    tail = 0;
+    return block(
+      keys,
+      settings,
+      settings.position,
+      settings.hardness,
+      settings.bowed ? settings : undefined,
+    );
   }
   // Warm up the pipelines without creating an audio context or sounding a note.
   await render();
   return {
     settings,
+    levels,
+    root,
     start: voices.start,
-    active: voices.active,
+    active: () => voices.active() || tail > 0,
     render,
     destroy: () => root.destroy(),
   };
